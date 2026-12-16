@@ -23,6 +23,7 @@ import {
 import { type } from "arktype";
 
 const API_BASE = "https://api.agent37.com/v1";
+const EXEC_BASE = "https://sandbox.agent37.app/v1";
 /** The bound on one control request. */
 export const CONTROL_TIMEOUT_MS = 30_000;
 /** A create returns once the sandbox has started, which includes a cold image pull on the host. */
@@ -199,13 +200,20 @@ export function agent37Vendor(
 	const once = (
 		method: string,
 		path: string,
-		{ body, signal, timeoutMs }: { body?: unknown; signal?: AbortSignal; timeoutMs: number },
+		{
+			body,
+			signal,
+			timeoutMs,
+			base = API_BASE,
+		}: { body?: unknown; signal?: AbortSignal; timeoutMs: number; base?: string },
 	): Promise<unknown> =>
 		bounded(signal, timeoutMs, async (within) => {
-			const response = await transport(`${API_BASE}${path}`, {
+			const response = await transport(`${base}${path}`, {
 				method,
 				headers: {
-					Authorization: `Bearer ${env.AGENT37_API_KEY}`,
+					...(base === API_BASE
+						? { Authorization: `Bearer ${env.AGENT37_API_KEY}` }
+						: { "X-Agent37-Key": env.AGENT37_API_KEY }),
 					...(body !== undefined && { "Content-Type": "application/json" }),
 				},
 				...(body !== undefined && { body: JSON.stringify(body) }),
@@ -230,7 +238,7 @@ export function agent37Vendor(
 	const request = async (
 		method: string,
 		path: string,
-		options: { body?: unknown; signal?: AbortSignal; timeoutMs: number },
+		options: { body?: unknown; signal?: AbortSignal; timeoutMs: number; base?: string },
 	): Promise<unknown> => {
 		for (let attempt = 1; ; attempt++) {
 			try {
@@ -249,6 +257,7 @@ export function agent37Vendor(
 				body: { command, user: "root" },
 				...(signal && { signal }),
 				timeoutMs: EXEC_TIMEOUT_MS,
+				base: EXEC_BASE,
 			}),
 		);
 		// The vendor port has no truncation field, so partial output must not pass as success.
